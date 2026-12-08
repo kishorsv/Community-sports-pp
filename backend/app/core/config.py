@@ -1,11 +1,16 @@
 from functools import lru_cache
+import os
+from pathlib import Path
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+_ROOT_DIR = _BACKEND_DIR.parent
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=(".env", "backend/.env", "../.env"),
+        env_file=(str(_BACKEND_DIR / ".env"), str(_ROOT_DIR / ".env"), ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -57,7 +62,13 @@ class Settings(BaseSettings):
 
     @property
     def effective_gemini_key(self) -> str:
-        key = (self.GEMINI_API_KEY or self.GOOGLE_API_KEY or "").strip()
+        key = (
+            self.GEMINI_API_KEY
+            or self.GOOGLE_API_KEY
+            or os.environ.get("GEMINI_API_KEY", "")
+            or os.environ.get("GOOGLE_API_KEY", "")
+            or ""
+        ).strip()
         if key in ("", "your_actual_api_key", "YOUR_GEMINI_API_KEY"):
             return ""
         return key

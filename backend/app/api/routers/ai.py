@@ -71,11 +71,30 @@ def _call_gemini(prompt: str) -> str:
 
 @router.get("/status")
 def get_ai_status():
-    return {
-        "gemini_configured": settings.is_gemini_configured,
-        "model": settings.GEMINI_MODEL,
-        "mode": "gemini_grounded" if settings.is_gemini_configured else "db_grounded_assistant",
-    }
+    if not settings.is_gemini_configured:
+        return {
+            "gemini_configured": False,
+            "gemini_connection": "not_configured",
+            "model": settings.GEMINI_MODEL,
+            "mode": "db_grounded_assistant",
+        }
+    try:
+        _call_gemini("Reply with OK")
+        return {
+            "gemini_configured": True,
+            "gemini_connection": "success",
+            "model": settings.GEMINI_MODEL,
+            "mode": "gemini_grounded",
+        }
+    except Exception as exc:
+        logger.warning("Gemini /ai/status check failed: %s", exc)
+        return {
+            "gemini_configured": True,
+            "gemini_connection": "error",
+            "model": settings.GEMINI_MODEL,
+            "mode": "db_grounded_assistant",
+            "error": _classify_gemini_error(exc),
+        }
 
 # Multilingual keyword normalization (Kannada & Hindi -> canonical English terms)
 MULTILINGUAL_MAP = {

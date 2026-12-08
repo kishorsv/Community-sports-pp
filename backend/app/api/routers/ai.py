@@ -56,6 +56,7 @@ def _classify_gemini_error(exc: Exception) -> str:
 
 
 def _call_gemini(prompt: str) -> str:
+    import time
     from google import genai
     from google.genai import types
 
@@ -63,10 +64,20 @@ def _call_gemini(prompt: str) -> str:
         api_key=settings.effective_gemini_key,
         http_options=types.HttpOptions(timeout=25000),
     )
-    resp = client.models.generate_content(model=settings.GEMINI_MODEL, contents=prompt)
-    if not resp or not getattr(resp, "text", None):
-        raise RuntimeError("Empty response from Gemini API")
-    return resp.text.strip()
+    last_exc: Optional[Exception] = None
+    for attempt in range(2):
+        try:
+            resp = client.models.generate_content(model=settings.GEMINI_MODEL, contents=prompt)
+            if not resp or not getattr(resp, "text", None):
+                raise RuntimeError("Empty response from Gemini API")
+            return resp.text.strip()
+        except Exception as exc:
+            last_exc = exc
+            if attempt == 0 and ("503" in str(exc) or "unavailable" in str(exc).lower()):
+                time.sleep(1.2)
+                continue
+            raise
+    raise last_exc or RuntimeError("Gemini call failed")
 
 
 @router.get("/status")

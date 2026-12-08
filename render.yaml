@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: playora-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && python -m alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: playora-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: playora-redis
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: JWT_REFRESH_SECRET_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+
+  - type: redis
+    name: playora-redis
+    plan: free
+    maxmemoryPolicy: noeviction
+
+databases:
+  - name: playora-db
+    plan: free
+    databaseName: playora
+    user: playora_user

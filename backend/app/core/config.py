@@ -6,6 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
 _ROOT_DIR = _BACKEND_DIR.parent
+_IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 
 
 class Settings(BaseSettings):
@@ -26,7 +27,7 @@ class Settings(BaseSettings):
         "http://localhost:3000",
     ]
 
-    DATABASE_URL: str = "sqlite:///./playora.db"
+    DATABASE_URL: str = "sqlite:////tmp/playora.db" if _IS_VERCEL else "sqlite:///./playora.db"
 
     JWT_SECRET_KEY: str = "playora-dev-secret-key-change-in-production-32chars"
     JWT_REFRESH_SECRET_KEY: str = "playora-dev-refresh-key-change-in-production-32chars"
@@ -35,7 +36,7 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     RATE_LIMIT_PER_MINUTE: int = 120
-    UPLOAD_DIR: str = "uploads"
+    UPLOAD_DIR: str = "/tmp/uploads" if _IS_VERCEL else "uploads"
     MAX_UPLOAD_SIZE_MB: int = 5
     REDIS_URL: str = ""
 

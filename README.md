@@ -63,4 +63,5 @@ npm run build
 
 1. **Database:** Provision Managed PostgreSQL (Render, Neon, or Supabase) and set `DATABASE_URL=postgresql+psycopg://user:pass@host:5432/playora`.
 2. **Backend (Render):** Deploy `backend/` with build command `pip install -r requirements.txt && alembic upgrade head` and start command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Set `APP_ENV=production` and all secrets.
-3. **Frontend (Vercel):** Deploy `frontend/` with build command `npm run build`, output directory `dist`, and `VITE_API_BASE_URL=https://your-backend-url/api/v1`.
+3. **Frontend (Vercel):** Deploy `frontend/` with build command `npm run build`, output directory `dist`, and `VITE_API_BASE_URL=https://your-backend-url/api/v1`. Kishor sv
+4. 

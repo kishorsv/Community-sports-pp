@@ -261,13 +261,9 @@ export function AIChatPanel({
   };
 
   return (
-    <div
-      className={`flex flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl ${
-        maximized ? 'h-full' : compact ? 'max-h-[78vh]' : 'max-h-[560px]'
-      }`}
-    >
+    <div className="flex h-full flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
       {/* Header */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#176B9B] to-[#49A7D9] px-4 py-3 text-white sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#176B9B] to-[#49A7D9] px-4 py-3 text-white sm:px-5">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#DFFF00] text-[#172A36]">
             <Sparkles className="h-4 w-4" />
@@ -386,9 +382,8 @@ export function AIChatPanel({
       {/* Messages */}
       <div
         ref={scrollRef}
-        data-lenis-prevent
-        className={`min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain scroll-smooth bg-[#F3F9F5] p-4 ${
-          maximized ? 'h-full' : compact ? 'h-80 max-h-[52vh]' : 'h-80 max-h-[380px] sm:h-96'
+        className={`flex-1 space-y-3 overflow-y-auto bg-[#F3F9F5] p-4 ${
+          maximized ? 'h-[65vh]' : compact ? 'h-80' : 'h-80 sm:h-96'
         }`}
       >
         {messages.map((m) => (
@@ -501,7 +496,7 @@ export function AIChatPanel({
       </div>
 
       {/* Contextual Suggested Chips */}
-      <div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-slate-100 bg-white px-4 py-2">
+      <div className="flex gap-1.5 overflow-x-auto border-t border-slate-100 bg-white px-4 py-2">
         {suggestions.map((q) => (
           <button
             key={q}
@@ -521,7 +516,7 @@ export function AIChatPanel({
           e.preventDefault();
           sendMessage(input, true);
         }}
-        className="shrink-0 border-t border-slate-100 bg-white p-3"
+        className="border-t border-slate-100 bg-white p-3"
       >
         {validationError && <p className="mb-1.5 px-2 text-xs font-medium text-rose-600">{validationError}</p>}
         <div className="flex items-center gap-2">

@@ -47,33 +47,13 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     }
 
     let cancelled = false;
-    let pollTimer: number | null = null;
-
-    const getWsUrl = (token: string) => {
-      const apiBase = (import.meta.env.VITE_API_BASE_URL || '').trim();
-      if (apiBase.startsWith('http://') || apiBase.startsWith('https://')) {
-        const wsBase = apiBase.replace(/^http/, 'ws').replace(/\/+$/, '');
-        return `${wsBase}/ws?token=${encodeURIComponent(token)}`;
-      }
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      return `${proto}//${window.location.host}/api/v1/ws?token=${encodeURIComponent(token)}`;
-    };
-
-    const startPollingFallback = () => {
-      if (pollTimer || cancelled) return;
-      setStatus('connected');
-      pollTimer = window.setInterval(() => {
-        if (!cancelled) {
-          emit({ type: 'realtime.sync', data: { mode: 'polling' }, timestamp: new Date().toISOString() });
-        }
-      }, 15000);
-    };
 
     const connect = () => {
       const token = getAccessToken();
       if (!token || cancelled) return;
 
-      const wsUrl = getWsUrl(token);
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${proto}//${window.location.host}/api/v1/ws?token=${encodeURIComponent(token)}`;
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
@@ -96,13 +76,9 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
       ws.onclose = () => {
         if (cancelled) return;
-        retryCountRef.current += 1;
-        if (retryCountRef.current >= 2 && window.location.hostname.endsWith('.vercel.app')) {
-          startPollingFallback();
-          return;
-        }
         setStatus('reconnecting');
-        const delay = Math.min(1000 * Math.pow(2, retryCountRef.current - 1), 15000);
+        const delay = Math.min(1000 * Math.pow(2, retryCountRef.current), 15000);
+        retryCountRef.current += 1;
         reconnectTimerRef.current = window.setTimeout(connect, delay);
       };
 
@@ -122,7 +98,6 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
       window.clearInterval(heartbeat);
-      if (pollTimer) window.clearInterval(pollTimer);
       if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
       wsRef.current?.close();
       wsRef.current = null;

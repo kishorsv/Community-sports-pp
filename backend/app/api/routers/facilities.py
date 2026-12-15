@@ -401,6 +401,9 @@ def create_facility(
     for sh, eh, label, peak, mult in default_hours:
         db.add(TimeSlot(facility_id=fac.id, start_time=time(sh, 0), end_time=time(eh, 0), label=label, is_peak=peak, price_multiplier=mult))
 
+    from app.services.notifications import notify_new_club_opening
+    notify_new_club_opening(db, fac, approved=False)
+
     db.commit()
     db.refresh(fac)
     return serialize_facility(fac)

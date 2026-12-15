@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Menu, X, LogOut, LayoutDashboard, Bell, Mail, Phone, MapPin, ArrowUpRight } from 'lucide-react';
+import { Menu, X, LogOut, LayoutDashboard, Mail, Phone, MapPin, ArrowUpRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRealtime } from '../context/RealtimeContext';
-import { apiFetch } from '../lib/api';
+import LiveNotificationBell from './LiveNotificationBell';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
-  const { status: wsStatus, addListener } = useRealtime();
+  const { status: wsStatus } = useRealtime();
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);
-  const [unread, setUnread] = useState(0);
   const lastScrollY = useRef(0);
 
   useEffect(() => {
@@ -31,21 +30,6 @@ export default function Navbar() {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, [open]);
-
-  useEffect(() => {
-    if (!user) {
-      setUnread(0);
-      return;
-    }
-    const fetchUnread = () => {
-      apiFetch<any[]>('/notifications')
-        .then((items) => setUnread(items.filter((n) => !n.is_read).length))
-        .catch(() => {});
-    };
-    fetchUnread();
-    const off = addListener('notification.created', () => fetchUnread());
-    return off;
-  }, [user, addListener]);
 
   const dashboardPath =
     user?.role === 'admin'
@@ -163,17 +147,7 @@ export default function Navbar() {
                   />
                   {wsStatus === 'connected' ? 'LIVE' : wsStatus}
                 </span>
-                {unread > 0 && (
-                  <Link
-                    to={dashboardPath}
-                    className="relative flex items-center justify-center rounded-full border border-white/30 bg-white/15 p-2 text-white"
-                  >
-                    <Bell className="h-3.5 w-3.5" />
-                    <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#DFFF00] text-[10px] font-extrabold text-[#172A36]">
-                      {unread}
-                    </span>
-                  </Link>
-                )}
+                <LiveNotificationBell />
                 <Link
                   to={dashboardPath}
                   className="flex items-center gap-1.5 rounded-full bg-[#DFFF00] px-4 py-2 text-xs font-bold tracking-wide text-[#172A36] shadow-md transition hover:scale-105 hover:bg-[#eaff4d]"

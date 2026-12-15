@@ -6,6 +6,7 @@ import { apiFetch } from '../lib/api';
 import { AvailabilitySlot, Booking, Facility } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useRealtime } from '../context/RealtimeContext';
+import InteractiveMap from '../components/InteractiveMap';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -289,6 +290,23 @@ export default function FacilityDetailsPage() {
                   </div>
                 ))}
               </div>
+            </div>
+
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h2 className="font-display text-xl font-bold uppercase text-[#172A36]">Location & Live Map</h2>
+              <p className="mt-1 mb-4 text-xs text-slate-500">
+                {facility.address}, {facility.city} {facility.state}
+                {typeof facility.latitude === 'number' && typeof facility.longitude === 'number'
+                  ? ` · ${facility.latitude.toFixed(4)}, ${facility.longitude.toFixed(4)}`
+                  : ''}
+              </p>
+              <InteractiveMap
+                facilities={[facility]}
+                selectedId={facility.id}
+                heightClass="h-[300px]"
+                showFitAll={false}
+                initialZoom={15}
+              />
             </div>
 
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">

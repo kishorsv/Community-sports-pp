@@ -89,7 +89,11 @@ def admin_verify_facility(
         f"Facility {payload.status.title()}",
         f"Your facility '{fac.name}' has been {payload.status} by platform administration.",
         category="system",
+        link_url=f"/facilities/{fac.id}" if payload.status == "approved" else "/dashboard/owner",
     )
+    if payload.status == "approved":
+        from app.services.notifications import notify_new_club_opening
+        notify_new_club_opening(db, fac, approved=True)
     db.commit()
     return {"message": f"Facility {payload.status}", "facility_id": fac.id, "verification_status": fac.verification_status}
 

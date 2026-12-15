@@ -44,6 +44,11 @@ from app.schemas.schemas import (
     TeamJoinByCode,
 )
 from app.services.serializers import create_notification, serialize_facility
+from app.services.notifications import (
+    check_and_create_reminders,
+    notify_new_match_call,
+    notify_new_tournament,
+)
 
 router = APIRouter(tags=["Community, Reviews & Notifications"])
 
@@ -327,10 +332,17 @@ def create_match_request(
     db.add(match)
     db.flush()
     db.add(MatchParticipant(match_request_id=match.id, user_id=current_user.id, status="approved"))
+    notify_new_match_call(db, match, current_user.id)
     realtime_manager.publish_sync(
         "match.created",
         ["global", "admin:analytics"],
-        {"match_id": match.id, "title": match.title, "location": match.location},
+        {
+            "match_id": match.id,
+            "title": "New Match Call",
+            "message": f"{match.title} at {match.location} ({match.match_date})",
+            "location": match.location,
+            "link_url": "/community",
+        },
         db=db,
         actor_id=current_user.id,
     )
@@ -452,11 +464,15 @@ def manage_match_participant(
 # --- Notifications ---
 @router.get("/notifications")
 def list_notifications(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    try:
+        check_and_create_reminders(db, user_id=current_user.id)
+    except Exception:
+        pass
     items = (
         db.query(Notification)
         .filter(Notification.user_id == current_user.id)
         .order_by(Notification.created_at.desc())
-        .limit(30)
+        .limit(40)
         .all()
     )
     return [
@@ -471,6 +487,12 @@ def list_notifications(current_user: User = Depends(get_current_user), db: Sessi
         }
         for n in items
     ]
+
+
+@router.post("/notifications/check-reminders")
+def run_reminder_check(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    created = check_and_create_reminders(db, user_id=current_user.id)
+    return {"created_count": len(created), "reminders": created}
 
 
 @router.post("/notifications/{notif_id}/read")
@@ -824,6 +846,8 @@ def create_event(
         status="upcoming",
     )
     db.add(ev)
+    db.flush()
+    notify_new_tournament(db, ev, current_user.id)
     db.commit()
     db.refresh(ev)
     return _serialize_event(ev)
@@ -857,7 +881,29 @@ def register_for_event(
         current_user.id,
         "Event Registration Confirmed",
         f"You are registered for '{ev.title}' on {ev.event_date}.",
-        category="match",
+        category="tournament",
+        link_url="/community",
+    )
+    if ev.organizer_id != current_user.id:
+        create_notification(
+            db,
+            ev.organizer_id,
+            "New Tournament Registration",
+            f"{current_user.full_name} registered for your tournament '{ev.title}'.",
+            category="tournament",
+            link_url="/community",
+        )
+    realtime_manager.publish_sync(
+        "event.registered",
+        ["global", f"user:{ev.organizer_id}"],
+        {
+            "event_id": ev.id,
+            "title": "Tournament Update",
+            "message": f"{current_user.full_name} joined '{ev.title}'!",
+            "link_url": "/community",
+        },
+        db=db,
+        actor_id=current_user.id,
     )
     db.commit()
     db.refresh(ev)

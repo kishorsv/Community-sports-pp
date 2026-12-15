@@ -42,7 +42,127 @@
   animation: driftCloud 18s ease-in-out infinite;
 }
 
+.chatbot-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(23, 107, 155, 0.45) rgba(23, 42, 54, 0.06);
+}
+
+.chatbot-scroll::-webkit-scrollbar {
+  width: 7px;
+  height: 6px;
+}
+
+.chatbot-scroll::-webkit-scrollbar-track {
+  background: rgba(23, 42, 54, 0.06);
+  border-radius: 9999px;
+}
+
+.chatbot-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(23, 107, 155, 0.45);
+  border-radius: 9999px;
+}
+
+.chatbot-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(23, 107, 155, 0.72);
+}
+
+/* Interactive Leaflet Map Markers & Popups */
+.playora-price-marker-wrapper,
+.playora-user-marker-wrapper {
+  background: transparent;
+  border: none;
+}
+
+.playora-gps-dot {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.playora-gps-core {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #176B9B;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 2px 8px rgba(23, 107, 155, 0.6);
+}
+
+.playora-gps-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: rgba(73, 167, 217, 0.45);
+  animation: playoraGpsPulse 1.8s ease-out infinite;
+}
+
+@keyframes playoraGpsPulse {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.playora-map-popup {
+  font-family: 'Inter', system-ui, sans-serif;
+  min-width: 185px;
+}
+
+.playora-map-popup-title {
+  margin: 0;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #172A36;
+}
+
+.playora-map-popup-meta {
+  margin: 4px 0 8px;
+  font-size: 11px;
+  color: #475569;
+}
+
+.playora-map-popup-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.playora-map-popup-btn-primary,
+.playora-map-popup-btn-secondary {
+  flex: 1;
+  text-align: center;
+  border-radius: 9999px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.playora-map-popup-btn-primary {
+  border: none;
+  background: #23833D;
+  color: #FFFFFF;
+}
+
+.playora-map-popup-btn-secondary {
+  border: 1px solid #CBD5E1;
+  background: #F8FAFC;
+  color: #172A36;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .playora-gps-ring {
+    animation: none !important;
+  }
   .animate-float-slow,
   .animate-drift-cloud {
     animation: none !important;

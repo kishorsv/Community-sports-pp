@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api.routers import admin, ai, auth, bookings, community, facilities, ws
+from app.api.routers import admin, ai, auth, bookings, community, discovery, facilities, ws
 from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine, get_db
 from app.core.realtime import realtime_manager
@@ -99,6 +99,7 @@ app.include_router(bookings.router, prefix=api_prefix)
 app.include_router(community.router, prefix=api_prefix)
 app.include_router(admin.router, prefix=api_prefix)
 app.include_router(ai.router, prefix=api_prefix)
+app.include_router(discovery.router, prefix=api_prefix)
 app.include_router(ws.router, prefix=api_prefix)
 
 

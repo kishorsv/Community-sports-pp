@@ -18,6 +18,8 @@ import {
   Maximize2,
   Minimize2,
   LifeBuoy,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -112,12 +114,50 @@ export function AIChatPanel({
   const [ticketMsg, setTicketMsg] = useState('');
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+
+  const updateScrollButtons = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const { scrollTop, scrollHeight, clientHeight } = el;
+    const hasOverflow = scrollHeight - clientHeight > 12;
+    setShowScrollTop(hasOverflow && scrollTop > 48);
+    setShowScrollBottom(hasOverflow && scrollHeight - scrollTop - clientHeight > 48);
+  };
+
+  const scrollToTop = () => {
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior });
+  };
 
   useEffect(() => {
     if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      scrollToBottom('smooth');
+      const id = window.requestAnimationFrame(updateScrollButtons);
+      return () => window.cancelAnimationFrame(id);
     }
   }, [messages, loading]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    const content = contentRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') {
+      updateScrollButtons();
+      return;
+    }
+    const observer = new ResizeObserver(() => updateScrollButtons());
+    observer.observe(el);
+    if (content) observer.observe(content);
+    updateScrollButtons();
+    return () => observer.disconnect();
+  }, [maximized, compact, showSupport]);
 
   const speakText = (text: string) => {
     if (!ttsEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -261,9 +301,18 @@ export function AIChatPanel({
   };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+    <div
+      data-lenis-prevent
+      className={`flex flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl ${
+        maximized
+          ? 'h-full'
+          : compact
+          ? 'h-[min(34rem,calc(100vh-7rem))] max-h-full'
+          : 'h-[32rem] sm:h-[36rem]'
+      }`}
+    >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#176B9B] to-[#49A7D9] px-4 py-3 text-white sm:px-5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#176B9B] to-[#49A7D9] px-4 py-3 text-white sm:px-5">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#DFFF00] text-[#172A36]">
             <Sparkles className="h-4 w-4" />
@@ -352,7 +401,7 @@ export function AIChatPanel({
 
       {/* Inline Support Ticket Panel */}
       {showSupport && (
-        <form onSubmit={handleCreateTicket} className="space-y-2 border-b border-slate-200 bg-amber-50/70 p-4">
+        <form onSubmit={handleCreateTicket} className="shrink-0 space-y-2 border-b border-slate-200 bg-amber-50/70 p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase text-[#172A36]">Create Real Support Ticket</span>
             <button type="button" onClick={() => setShowSupport(false)} className="text-xs text-slate-500">Close</button>
@@ -380,12 +429,18 @@ export function AIChatPanel({
       )}
 
       {/* Messages */}
-      <div
-        ref={scrollRef}
-        className={`flex-1 space-y-3 overflow-y-auto bg-[#F3F9F5] p-4 ${
-          maximized ? 'h-[65vh]' : compact ? 'h-80' : 'h-80 sm:h-96'
-        }`}
-      >
+      <div className="relative flex min-h-0 flex-1 flex-col bg-[#F3F9F5]">
+        <div
+          ref={scrollRef}
+          onScroll={updateScrollButtons}
+          data-lenis-prevent
+          tabIndex={0}
+          role="log"
+          aria-live="polite"
+          aria-label="Chat messages"
+          className="chatbot-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 focus:outline-none"
+        >
+        <div ref={contentRef} className="space-y-3">
         {messages.map((m) => (
           <motion.div
             key={m.id}
@@ -493,10 +548,43 @@ export function AIChatPanel({
             </div>
           </div>
         )}
+        </div>
+        </div>
+
+        {/* Floating Scroll Controls */}
+        {(showScrollTop || showScrollBottom) && (
+          <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex flex-col gap-1.5">
+            {showScrollTop && (
+              <button
+                type="button"
+                onClick={scrollToTop}
+                title="Scroll to top"
+                aria-label="Scroll to top of chat"
+                className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-[#176B9B] shadow-md backdrop-blur-sm transition hover:bg-[#176B9B] hover:text-white"
+              >
+                <ChevronUp className="h-4 w-4" />
+              </button>
+            )}
+            {showScrollBottom && (
+              <button
+                type="button"
+                onClick={() => scrollToBottom('smooth')}
+                title="Scroll to bottom"
+                aria-label="Scroll to bottom of chat"
+                className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-[#176B9B] text-white shadow-md transition hover:bg-[#23833D]"
+              >
+                <ChevronDown className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Contextual Suggested Chips */}
-      <div className="flex gap-1.5 overflow-x-auto border-t border-slate-100 bg-white px-4 py-2">
+      <div
+        data-lenis-prevent
+        className="chatbot-scroll flex shrink-0 gap-1.5 overflow-x-auto border-t border-slate-100 bg-white px-4 py-2"
+      >
         {suggestions.map((q) => (
           <button
             key={q}
@@ -516,7 +604,7 @@ export function AIChatPanel({
           e.preventDefault();
           sendMessage(input, true);
         }}
-        className="border-t border-slate-100 bg-white p-3"
+        className="shrink-0 border-t border-slate-100 bg-white p-3"
       >
         {validationError && <p className="mb-1.5 px-2 text-xs font-medium text-rose-600">{validationError}</p>}
         <div className="flex items-center gap-2">
@@ -573,8 +661,8 @@ export default function FloatingAIChatbot() {
             transition={{ duration: 0.22 }}
             className={
               maximized
-                ? 'fixed inset-3 z-[70] sm:inset-8'
-                : 'fixed bottom-20 right-4 z-[60] w-[calc(100vw-2rem)] max-w-md sm:right-6'
+                ? 'fixed inset-3 z-[70] flex flex-col sm:inset-8'
+                : 'fixed bottom-20 right-4 z-[60] flex max-h-[calc(100vh-6.5rem)] w-[calc(100vw-2rem)] max-w-md flex-col sm:right-6'
             }
           >
             <AIChatPanel

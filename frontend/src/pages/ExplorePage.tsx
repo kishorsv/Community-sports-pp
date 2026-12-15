@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { List, Map as MapIcon, Search, Sparkles, SlidersHorizontal, MapPin } from 'lucide-react';
+import { List, Map as MapIcon, Search, Sparkles, SlidersHorizontal, MapPin, LocateFixed } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { Facility, SportCategory } from '../types';
 import FacilityCard from '../components/FacilityCard';
+import GoogleMapEmbed, { GeoCoords, haversineKm } from '../components/GoogleMapEmbed';
 import { useAuth } from '../context/AuthContext';
 
 export default function ExplorePage() {
@@ -25,6 +26,27 @@ export default function ExplorePage() {
   const [showAI, setShowAI] = useState(searchParams.get('ai') === '1');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResult, setAiResult] = useState<any>(null);
+  const [selectedMapFacilityId, setSelectedMapFacilityId] = useState<number | null>(null);
+  const [userLocation, setUserLocation] = useState<GeoCoords | null>(null);
+  const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'active' | 'denied'>('idle');
+
+  const requestLiveLocation = () => {
+    if (!('geolocation' in navigator)) {
+      setGpsStatus('denied');
+      return;
+    }
+    setGpsStatus('locating');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setGpsStatus('active');
+      },
+      () => {
+        setGpsStatus('denied');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
 
   useEffect(() => {
     apiFetch<SportCategory[]>('/sports').then(setSports).catch(() => {});
@@ -305,64 +327,122 @@ export default function ExplorePage() {
               </div>
             );
           }
+          const activeMapFacility =
+            displayedFacilities.find((f) => f.id === selectedMapFacilityId) || displayedFacilities[0];
+
           return (
           <div className="mt-8 grid gap-6 lg:grid-cols-12">
             <div className="space-y-3 lg:col-span-5">
-              {displayedFacilities.map((fac) => (
-                <Link
-                  key={fac.id}
-                  to={`/facilities/${fac.id}`}
-                  className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm transition hover:border-[#49A7D9]"
-                >
-                  <img src={fac.primary_image} alt={fac.name} className="h-20 w-24 rounded-xl object-cover" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-display text-sm font-bold text-[#172A36]">{fac.name}</p>
-                    <p className="flex items-center gap-1 text-xs text-slate-500">
-                      <MapPin className="h-3.5 w-3.5 text-[#49A7D9]" /> {fac.city}
-                    </p>
-                    <p className="mt-1 text-xs font-extrabold text-[#23833D]">
-                      ₹{Math.round(fac.base_price_per_hour)}/hr · ★ {fac.average_rating.toFixed(1)}
-                    </p>
+              {displayedFacilities.map((fac) => {
+                const isSelected = activeMapFacility?.id === fac.id;
+                const distKm =
+                  userLocation && fac.latitude && fac.longitude
+                    ? haversineKm(userLocation, { lat: fac.latitude, lng: fac.longitude })
+                    : null;
+                return (
+                  <div
+                    key={fac.id}
+                    onClick={() => setSelectedMapFacilityId(fac.id)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedMapFacilityId(fac.id);
+                      }
+                    }}
+                    className={`flex cursor-pointer items-center gap-4 rounded-2xl border p-3.5 shadow-sm transition ${
+                      isSelected
+                        ? 'border-[#49A7D9] bg-[#F3F9F5] ring-2 ring-[#49A7D9]/20'
+                        : 'border-slate-200 bg-white hover:border-[#49A7D9]'
+                    }`}
+                  >
+                    <img src={fac.primary_image} alt={fac.name} className="h-20 w-24 rounded-xl object-cover" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-display text-sm font-bold text-[#172A36]">{fac.name}</p>
+                      <p className="flex items-center gap-1 text-xs text-slate-500">
+                        <MapPin className="h-3.5 w-3.5 text-[#49A7D9]" /> {fac.city}
+                        {distKm !== null && (
+                          <span className="ml-1 rounded-full bg-[#49A7D9]/15 px-2 py-0.5 text-[11px] font-semibold text-[#176B9B]">
+                            {distKm.toFixed(1)} km
+                          </span>
+                        )}
+                      </p>
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <p className="text-xs font-extrabold text-[#23833D]">
+                          ₹{Math.round(fac.base_price_per_hour)}/hr · ★ {fac.average_rating.toFixed(1)}
+                        </p>
+                        <Link
+                          to={`/facilities/${fac.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-xs font-bold text-[#176B9B] hover:underline"
+                        >
+                          View Details →
+                        </Link>
+                      </div>
+                    </div>
                   </div>
-                </Link>
-              ))}
+                );
+              })}
             </div>
-            <div className="flex min-h-[420px] flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
+            <div className="flex min-h-[460px] flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
               <div>
-                <h3 className="font-display text-lg font-bold text-[#172A36]">Interactive Venue Map & Coordinates</h3>
-                {import.meta.env.VITE_GOOGLE_MAPS_API_KEY && displayedFacilities[0] ? (
-                  <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200">
-                    <iframe
-                      title="PLAYORA Facility Map"
-                      width="100%"
-                      height="260"
-                      loading="lazy"
-                      src={`https://www.google.com/maps/embed/v1/place?key=${import.meta.env.VITE_GOOGLE_MAPS_API_KEY}&q=${displayedFacilities[0].latitude || 12.9716},${displayedFacilities[0].longitude || 77.5946}`}
-                    />
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-[#172A36]">
+                      {activeMapFacility ? activeMapFacility.name : 'Interactive Venue Map'}
+                    </h3>
+                    {activeMapFacility && (
+                      <p className="text-xs text-slate-500">
+                        {activeMapFacility.address}, {activeMapFacility.city}
+                      </p>
+                    )}
                   </div>
-                ) : (
-                  <p className="mt-1 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                    Google Maps API key (<code>VITE_GOOGLE_MAPS_API_KEY</code>) is not configured for embedded map tiles. Use the verified venue coordinates below to open Google Maps directions.
-                  </p>
+                  <button
+                    type="button"
+                    onClick={requestLiveLocation}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                      gpsStatus === 'active'
+                        ? 'bg-[#23833D] text-white'
+                        : 'border border-slate-200 bg-[#F3F9F5] text-[#172A36] hover:border-[#49A7D9]'
+                    }`}
+                  >
+                    <LocateFixed className="h-3.5 w-3.5" />
+                    {gpsStatus === 'locating'
+                      ? 'Locating...'
+                      : gpsStatus === 'active'
+                      ? 'Live GPS Active'
+                      : gpsStatus === 'denied'
+                      ? 'GPS Unavailable'
+                      : 'Use Live GPS'}
+                  </button>
+                </div>
+
+                {activeMapFacility && (
+                  <GoogleMapEmbed
+                    title={`Google Map - ${activeMapFacility.name}`}
+                    latitude={activeMapFacility.latitude}
+                    longitude={activeMapFacility.longitude}
+                    addressQuery={`${activeMapFacility.name}, ${activeMapFacility.address}, ${activeMapFacility.city}`}
+                    userLocation={userLocation}
+                    height={360}
+                  />
                 )}
               </div>
-              <div className="my-6 grid gap-3 sm:grid-cols-2">
+              <div className="mt-4 flex flex-wrap gap-2">
                 {displayedFacilities.map((fac) => (
-                  <a
+                  <button
                     key={fac.id}
-                    href={`https://www.google.com/maps/search/?api=1&query=${fac.latitude || 12.9716},${fac.longitude || 77.5946}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-[#F3F9F5] p-3.5 transition hover:border-[#23833D]"
+                    type="button"
+                    onClick={() => setSelectedMapFacilityId(fac.id)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      activeMapFacility?.id === fac.id
+                        ? 'bg-[#172A36] text-white'
+                        : 'bg-[#F3F9F5] text-[#172A36] hover:bg-[#49A7D9]/20'
+                    }`}
                   >
-                    <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#23833D]" />
-                    <div>
-                      <p className="text-sm font-bold text-[#172A36]">{fac.name}</p>
-                      <p className="text-xs text-slate-500">
-                        {fac.latitude ? `${fac.latitude.toFixed(4)}, ${fac.longitude?.toFixed(4)}` : fac.city}
-                      </p>
-                    </div>
-                  </a>
+                    {fac.name}
+                  </button>
                 ))}
               </div>
             </div>

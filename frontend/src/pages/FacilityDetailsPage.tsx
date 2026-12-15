@@ -6,6 +6,7 @@ import { apiFetch } from '../lib/api';
 import { AvailabilitySlot, Booking, Facility } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useRealtime } from '../context/RealtimeContext';
+import GoogleMapEmbed from '../components/GoogleMapEmbed';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -289,6 +290,25 @@ export default function FacilityDetailsPage() {
                   </div>
                 ))}
               </div>
+            </div>
+
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-xl font-bold uppercase text-[#172A36]">Location & Live Map</h2>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                    <MapPin className="h-3.5 w-3.5 text-[#49A7D9]" />
+                    {facility.address}, {facility.city} {facility.state}
+                  </p>
+                </div>
+              </div>
+              <GoogleMapEmbed
+                title={`Google Map - ${facility.name}`}
+                latitude={facility.latitude}
+                longitude={facility.longitude}
+                addressQuery={`${facility.name}, ${facility.address}, ${facility.city}`}
+                height={300}
+              />
             </div>
 
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">

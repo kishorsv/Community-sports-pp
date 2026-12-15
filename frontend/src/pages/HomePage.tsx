@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import gsap from 'gsap';
@@ -26,8 +26,6 @@ import MagneticButton from '../components/MagneticButton';
 import SmartImage from '../components/SmartImage';
 import FeaturedSlideshow from '../components/FeaturedSlideshow';
 import { AIChatPanel } from '../components/AIChatbot';
-
-const HeroBall3D = lazy(() => import('../components/HeroBall3D'));
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -292,13 +290,6 @@ export default function HomePage() {
                   className="h-full w-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#071A12] via-transparent to-transparent" />
-
-                {/* Floating 3D Sports Ball Accent */}
-                <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 opacity-90">
-                  <Suspense fallback={null}>
-                    <HeroBall3D />
-                  </Suspense>
-                </div>
 
                 {/* Floating Featured Ground Card */}
                 {spotlightFacility && (

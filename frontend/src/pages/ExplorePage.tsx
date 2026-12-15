@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { List, Map as MapIcon, Search, Sparkles, SlidersHorizontal, MapPin, LocateFixed } from 'lucide-react';
 import { apiFetch } from '../lib/api';
@@ -29,14 +29,29 @@ export default function ExplorePage() {
   const [selectedMapFacilityId, setSelectedMapFacilityId] = useState<number | null>(null);
   const [userLocation, setUserLocation] = useState<GeoCoords | null>(null);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'locating' | 'active' | 'denied'>('idle');
+  const watchIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (watchIdRef.current !== null && 'geolocation' in navigator) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+      }
+    };
+  }, []);
 
   const requestLiveLocation = () => {
     if (!('geolocation' in navigator)) {
       setGpsStatus('denied');
       return;
     }
+    if (gpsStatus === 'active' && watchIdRef.current !== null) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+      setGpsStatus('idle');
+      return;
+    }
     setGpsStatus('locating');
-    navigator.geolocation.getCurrentPosition(
+    watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         setGpsStatus('active');
@@ -44,7 +59,7 @@ export default function ExplorePage() {
       () => {
         setGpsStatus('denied');
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
     );
   };
 

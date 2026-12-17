@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import { SupportedLang } from '../i18n';
 import SmartImage from './SmartImage';
 import { FALLBACK_SPORTS_SVG } from '../lib/images';
 
@@ -73,16 +75,37 @@ export function AIChatPanel({
   onToggleMaximize?: () => void;
 }) {
   const { user } = useAuth();
+  const { lang: siteLang } = useLanguage();
   const navigate = useNavigate();
+
+  const welcomeByLang = (code: SupportedLang) => {
+    if (user?.role === 'owner') {
+      const ownerMsg: Record<SupportedLang, string> = {
+        en: `Welcome back, ${user.full_name}! Ask me about today's bookings, verified revenue, popular hours, or facility management.`,
+        kn: `ಮರಳಿ ಸ್ವಾಗತ, ${user.full_name}! ಇಂದಿನ ಬುಕಿಂಗ್‌ಗಳು, ಆದಾಯ, ಜನಪ್ರಿಯ ಸಮಯಗಳು ಅಥವಾ ಮೈದಾನ ನಿರ್ವಹಣೆಯ ಬಗ್ಗೆ ಕೇಳಿ.`,
+        hi: `वापस स्वागत है, ${user.full_name}! आज की बुकिंग, राजस्व, लोकप्रिय समय या मैदान प्रबंधन के बारे में पूछें।`,
+        ta: `மீண்டும் வருக, ${user.full_name}! இன்றைய முன்பதிவுகள், வருவாய், பிரபலமான நேரங்கள் பற்றி கேளுங்கள்.`,
+        te: `తిరిగి స్వాగతం, ${user.full_name}! నేటి బుకింగ్‌లు, ఆదాయం, ప్రసిద్ధ సమయాల గురించి అడగండి.`,
+        ml: `തിരികെ സ്വാഗതം, ${user.full_name}! ഇന്നത്തെ ബുക്കിംഗുകൾ, വരുമാനം, ഗ്രൗണ്ട് മാനേജ്മെന്റ് എന്നിവയെക്കുറിച്ച് ചോദിക്കൂ.`,
+      };
+      return ownerMsg[code];
+    }
+    const playerMsg: Record<SupportedLang, string> = {
+      en: "Hi! I'm PLAYORA AI 2.0. Ask me in English, ಕನ್ನಡ, हिन्दी, தமிழ், తెలుగు, or മലയാളം to find grounds, check live slots, compare venues, find teammates, or report an issue.",
+      kn: "ನಮಸ್ಕಾರ! ನಾನು PLAYORA AI 2.0. ಮೈದಾನಗಳನ್ನು ಹುಡುಕಲು, ಲೈವ್ ಸ್ಲಾಟ್‌ಗಳನ್ನು ಪರಿಶೀಲಿಸಲು, ತಂಡದ ಸದಸ್ಯರನ್ನು ಹುಡುಕಲು ಕನ್ನಡ ಅಥವಾ ಇತರ ಭಾಷೆಯಲ್ಲಿ ಕೇಳಿ.",
+      hi: "नमस्ते! मैं PLAYORA AI 2.0 हूँ। मैदान खोजने, लाइव स्लॉट देखने, तुलना करने या साथी खोजने के लिए हिन्दी या किसी भी भाषा में पूछें।",
+      ta: "வணக்கம்! நான் PLAYORA AI 2.0. மைதானங்களைத் தேட, நேரலை நேரங்களைப் பார்க்க, அணி தோழர்களைக் கண்டறிய தமிழில் கேளுங்கள்.",
+      te: "నమస్కారం! నేను PLAYORA AI 2.0. మైదానాలు వెతకడానికి, లైవ్ స్లాట్లు చూడటానికి, సహచరులను కనుగొనడానికి తెలుగులో అడగండి.",
+      ml: "നമസ്കാരം! ഞാൻ PLAYORA AI 2.0. ഗ്രൗണ്ടുകൾ കണ്ടെത്താനും ലൈവ് സ്ലോട്ടുകൾ പരിശോധിക്കാനും മലയാളത്തിൽ ചോദിക്കൂ.",
+    };
+    return playerMsg[code];
+  };
 
   const initialWelcome: ChatMessage = {
     id: 'welcome',
     role: 'assistant',
     timestamp: nowTime(),
-    content:
-      user?.role === 'owner'
-        ? `Welcome back, ${user.full_name}! Ask me about today's bookings, verified revenue, popular hours, or facility management.`
-        : "Hi! I'm PLAYORA AI 2.0. Ask me in English, ಕನ್ನಡ, or हिन्दी to find grounds, check tomorrow's live slots, compare venues, find teammates, or report an issue.",
+    content: welcomeByLang(siteLang),
   };
 
   const [messages, setMessages] = useState<ChatMessage[]>([initialWelcome]);
@@ -98,8 +121,16 @@ export function AIChatPanel({
   );
   const [input, setInput] = useState('');
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [language, setLanguage] = useState<'auto' | 'en' | 'kn' | 'hi'>('auto');
+  const [language, setLanguage] = useState<'auto' | SupportedLang>(siteLang);
   const [loading, setLoading] = useState(false);
+
+  // Keep AI assistant reply language & welcome greeting in sync with the website language selector
+  useEffect(() => {
+    setLanguage(siteLang);
+    setMessages((prev) =>
+      prev.map((m) => (m.id === 'welcome' ? { ...m, content: welcomeByLang(siteLang) } : m))
+    );
+  }, [siteLang, user?.id]);
   const [validationError, setValidationError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -159,11 +190,20 @@ export function AIChatPanel({
     return () => observer.disconnect();
   }, [maximized, compact, showSupport]);
 
+  const getSpeechLocale = (code: string) => {
+    if (code === 'kn') return 'kn-IN';
+    if (code === 'hi') return 'hi-IN';
+    if (code === 'ta') return 'ta-IN';
+    if (code === 'te') return 'te-IN';
+    if (code === 'ml') return 'ml-IN';
+    return 'en-IN';
+  };
+
   const speakText = (text: string) => {
     if (!ttsEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utt = new SpeechSynthesisUtterance(text);
-    utt.lang = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+    utt.lang = getSpeechLocale(language === 'auto' ? siteLang : language);
     window.speechSynthesis.speak(utt);
   };
 
@@ -179,7 +219,7 @@ export function AIChatPanel({
       return;
     }
     const rec = new SpeechRec();
-    rec.lang = language === 'kn' ? 'kn-IN' : language === 'hi' ? 'hi-IN' : 'en-IN';
+    rec.lang = getSpeechLocale(language === 'auto' ? siteLang : language);
     rec.interimResults = false;
     rec.onresult = (event: any) => {
       const transcript = event.results?.[0]?.[0]?.transcript || '';
@@ -327,6 +367,7 @@ export function AIChatPanel({
 
         <div className="flex items-center gap-1.5">
           <select
+            data-no-translate
             value={language}
             onChange={(e) => setLanguage(e.target.value as any)}
             aria-label="Chat Language"
@@ -336,6 +377,9 @@ export function AIChatPanel({
             <option value="en" className="text-[#172A36]">EN</option>
             <option value="kn" className="text-[#172A36]">ಕನ್ನಡ</option>
             <option value="hi" className="text-[#172A36]">हिन्दी</option>
+            <option value="ta" className="text-[#172A36]">தமிழ்</option>
+            <option value="te" className="text-[#172A36]">తెలుగు</option>
+            <option value="ml" className="text-[#172A36]">മലയാളം</option>
           </select>
 
           <button

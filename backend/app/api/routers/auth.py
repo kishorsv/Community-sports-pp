@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, status
+import httpx
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -16,7 +17,9 @@ from app.core.security import (
 from app.models import OwnerProfile, PlayerProfile, Role, User
 from app.schemas.schemas import (
     EmailVerifyRequest,
+    FirebaseAuthRequest,
     ForgotPasswordRequest,
+    GoogleAuthRequest,
     ProfileUpdate,
     RefreshTokenRequest,
     ResetPasswordRequest,
@@ -30,9 +33,291 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 settings = get_settings()
 
 
+@router.get("/providers")
+def get_auth_providers():
+    """Safe public metadata for enabled auth methods & database persistence status."""
+    db_url = settings.effective_database_url
+    return {
+        "firebase_enabled": settings.is_firebase_auth_configured,
+        "firebase_project_id": settings.effective_firebase_project_id or None,
+        "google_enabled": settings.is_google_auth_configured,
+        "google_client_id": settings.effective_google_client_id if settings.is_google_auth_configured else None,
+        "database_type": "postgresql" if db_url.startswith("postgresql") else "sqlite",
+        "persistent_database": settings.is_persistent_database,
+    }
+
+
+def _verify_firebase_id_token(id_token: str) -> dict:
+    """Verify Firebase Auth ID token using firebase-admin or Google's public Firebase certs."""
+    if not settings.is_firebase_auth_configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Firebase Auth is not configured on backend. Set FIREBASE_PROJECT_ID (or FIREBASE_CREDENTIALS_PATH).",
+        )
+
+    decoded = None
+    if settings.FIREBASE_CREDENTIALS_PATH.strip():
+        try:
+            import firebase_admin
+            from firebase_admin import auth as fb_auth, credentials
+
+            if not firebase_admin._apps:
+                cred = credentials.Certificate(settings.FIREBASE_CREDENTIALS_PATH.strip())
+                firebase_admin.initialize_app(cred)
+            decoded = fb_auth.verify_id_token(id_token)
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired Firebase authentication token.",
+            )
+    else:
+        try:
+            from google.auth.transport import requests as google_requests
+            from google.oauth2 import id_token as google_id_token
+
+            decoded = google_id_token.verify_firebase_token(
+                id_token,
+                google_requests.Request(),
+                audience=settings.effective_firebase_project_id,
+            )
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired Firebase authentication token.",
+            )
+
+    email = (decoded.get("email") or "").strip().lower()
+    if not email or not decoded.get("uid") and not decoded.get("user_id") and not decoded.get("sub"):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Firebase token missing email or UID.")
+
+    return {
+        "uid": decoded.get("uid") or decoded.get("user_id") or decoded.get("sub"),
+        "email": email,
+        "email_verified": bool(decoded.get("email_verified", False)),
+        "full_name": (decoded.get("name") or email.split("@")[0]).strip(),
+        "avatar_url": decoded.get("picture"),
+    }
+
+
+@router.post("/firebase")
+def firebase_auth_bridge(payload: FirebaseAuthRequest, db: Session = Depends(get_db)):
+    """Verify Firebase Auth token and issue backend JWT for booking, facility, and AI endpoints."""
+    fb = _verify_firebase_id_token(payload.id_token)
+    user = db.query(User).filter(User.email == fb["email"]).first()
+
+    if user:
+        if not user.is_active or user.is_suspended:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your account is suspended or inactive")
+        if fb.get("avatar_url") and not user.avatar_url:
+            user.avatar_url = fb["avatar_url"]
+        if fb["email_verified"] and not user.is_verified:
+            user.is_verified = True
+        db.commit()
+        db.refresh(user)
+        role_name = user.role.name if user.role else "player"
+        return {
+            "needs_consent": False,
+            "is_new_user": False,
+            "access_token": create_access_token(str(user.id), role_name),
+            "refresh_token": create_refresh_token(str(user.id), role_name),
+            "token_type": "bearer",
+            "user": serialize_user(user),
+        }
+
+    if not payload.consent_granted:
+        return {
+            "needs_consent": True,
+            "is_new_user": True,
+            "profile": {
+                "uid": fb["uid"],
+                "email": fb["email"],
+                "full_name": (payload.full_name or fb["full_name"]).strip(),
+                "avatar_url": fb.get("avatar_url"),
+            },
+            "message": "Please confirm your role and grant permission to create your PLAYORA account.",
+        }
+
+    role = db.query(Role).filter(Role.name == payload.role).first()
+    if not role:
+        role = Role(name=payload.role, description=f"{payload.role.title()} role")
+        db.add(role)
+        db.flush()
+
+    full_name = (payload.full_name or fb["full_name"]).strip() or fb["email"].split("@")[0]
+    user = User(
+        email=fb["email"],
+        full_name=full_name,
+        phone=payload.phone,
+        avatar_url=fb.get("avatar_url"),
+        password_hash=hash_password(secrets.token_urlsafe(32)),
+        role_id=role.id,
+        is_active=True,
+        is_verified=fb["email_verified"],
+        verification_token=None,
+    )
+    db.add(user)
+    db.flush()
+
+    if payload.role == "owner":
+        db.add(
+            OwnerProfile(
+                user_id=user.id,
+                business_name=(payload.business_name or "").strip() or f"{full_name} Sports",
+            )
+        )
+    else:
+        db.add(PlayerProfile(user_id=user.id, preferred_sports=[]))
+
+    create_notification(
+        db,
+        user.id,
+        "Welcome to PLAYORA",
+        "Your account was created securely via Firebase Authentication.",
+        category="system",
+    )
+    db.commit()
+    db.refresh(user)
+
+    return {
+        "needs_consent": False,
+        "is_new_user": True,
+        "access_token": create_access_token(str(user.id), role.name),
+        "refresh_token": create_refresh_token(str(user.id), role.name),
+        "token_type": "bearer",
+        "user": serialize_user(user),
+    }
+
+
+def _verify_google_id_token(id_token: str) -> dict:
+    expected_aud = settings.effective_google_client_id
+    if not expected_aud:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google Sign-In is not configured yet. Add GOOGLE_CLIENT_ID in backend environment variables.",
+        )
+    try:
+        resp = httpx.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": id_token},
+            timeout=10.0,
+        )
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Unable to reach Google authentication servers right now.",
+        )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired Google token.")
+
+    info = resp.json()
+    if info.get("aud") != expected_aud:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Google token audience mismatch.")
+
+    email_verified = str(info.get("email_verified", "")).lower() == "true"
+    email = (info.get("email") or "").strip().lower()
+    if not email or not email_verified:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Google account email is not verified.")
+
+    return {
+        "email": email,
+        "full_name": (info.get("name") or email.split("@")[0]).strip(),
+        "avatar_url": info.get("picture"),
+        "google_sub": info.get("sub"),
+    }
+
+
+@router.post("/google")
+def google_auth(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
+    """Verified Google Sign-In / Sign-Up. Never silently creates a new account without explicit user permission."""
+    gprofile = _verify_google_id_token(payload.id_token)
+    user = db.query(User).filter(User.email == gprofile["email"]).first()
+
+    if user:
+        if not user.is_active or user.is_suspended:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your account is suspended or inactive")
+        if gprofile.get("avatar_url") and not user.avatar_url:
+            user.avatar_url = gprofile["avatar_url"]
+        if not user.is_verified:
+            user.is_verified = True
+        db.commit()
+        db.refresh(user)
+        role_name = user.role.name if user.role else "player"
+        return {
+            "needs_consent": False,
+            "is_new_user": False,
+            "access_token": create_access_token(str(user.id), role_name),
+            "refresh_token": create_refresh_token(str(user.id), role_name),
+            "token_type": "bearer",
+            "user": serialize_user(user),
+        }
+
+    # New user: REQUIRE explicit permission checkbox & role choice before creating account
+    if not payload.consent_granted:
+        return {
+            "needs_consent": True,
+            "is_new_user": True,
+            "profile": {
+                "email": gprofile["email"],
+                "full_name": gprofile["full_name"],
+                "avatar_url": gprofile["avatar_url"],
+            },
+            "message": "Please review your Google profile and grant permission to create your PLAYORA account.",
+        }
+
+    role = db.query(Role).filter(Role.name == payload.role).first()
+    if not role:
+        role = Role(name=payload.role, description=f"{payload.role.title()} role")
+        db.add(role)
+        db.flush()
+
+    user = User(
+        email=gprofile["email"],
+        full_name=gprofile["full_name"],
+        phone=payload.phone,
+        avatar_url=gprofile.get("avatar_url"),
+        password_hash=hash_password(secrets.token_urlsafe(32)),
+        role_id=role.id,
+        is_active=True,
+        is_verified=True,
+        verification_token=None,
+    )
+    db.add(user)
+    db.flush()
+
+    if payload.role == "owner":
+        db.add(
+            OwnerProfile(
+                user_id=user.id,
+                business_name=(payload.business_name or "").strip() or f"{gprofile['full_name']} Sports",
+            )
+        )
+    else:
+        db.add(PlayerProfile(user_id=user.id, preferred_sports=[]))
+
+    create_notification(
+        db,
+        user.id,
+        "Welcome to PLAYORA",
+        "Your account was created securely with your verified Google permission.",
+        category="system",
+    )
+    db.commit()
+    db.refresh(user)
+
+    return {
+        "needs_consent": False,
+        "is_new_user": True,
+        "access_token": create_access_token(str(user.id), role.name),
+        "refresh_token": create_refresh_token(str(user.id), role.name),
+        "token_type": "bearer",
+        "user": serialize_user(user),
+    }
+
+
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 def register(payload: UserRegister, db: Session = Depends(get_db)):
-    existing = db.query(User).filter(User.email == payload.email.lower()).first()
+    norm_email = str(payload.email).strip().lower()
+    existing = db.query(User).filter(User.email == norm_email).first()
     if existing:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email is already registered")
 
@@ -44,7 +329,7 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
 
     verification_token = secrets.token_urlsafe(24)
     user = User(
-        email=payload.email.lower(),
+        email=norm_email,
         full_name=payload.full_name.strip(),
         phone=payload.phone,
         password_hash=hash_password(payload.password),
@@ -93,7 +378,8 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=TokenResponse)
 def login(payload: UserLogin, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email.lower()).first()
+    norm_email = str(payload.email).strip().lower()
+    user = db.query(User).filter(User.email == norm_email).first()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
     if not user.is_active or user.is_suspended:
@@ -137,7 +423,7 @@ def verify_email(payload: EmailVerifyRequest, db: Session = Depends(get_db)):
 
 @router.post("/forgot-password")
 def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email.lower()).first()
+    user = db.query(User).filter(User.email == str(payload.email).strip().lower()).first()
     if not user:
         return {
             "message": "If an account exists for that email, reset instructions have been prepared.",

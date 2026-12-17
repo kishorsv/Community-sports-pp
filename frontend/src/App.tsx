@@ -6,6 +6,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 import { AuthProvider } from './context/AuthContext';
+import { LanguageProvider } from './context/LanguageContext';
 import { RealtimeProvider } from './context/RealtimeContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -110,20 +111,22 @@ export default function App() {
   }, []);
 
   return (
-    <AuthProvider>
-      <RealtimeProvider>
-        <BrowserRouter>
-          <Preloader />
-          <div className="flex min-h-screen flex-col bg-[#F3F9F5] text-[#172A36]">
-            <Navbar />
-            <main className="flex-1">
-              <AnimatedRoutes />
-            </main>
-            <Footer />
-            <FloatingAIChatbot />
-          </div>
-        </BrowserRouter>
-      </RealtimeProvider>
-    </AuthProvider>
+    <LanguageProvider>
+      <AuthProvider>
+        <RealtimeProvider>
+          <BrowserRouter>
+            <Preloader />
+            <div className="flex min-h-screen flex-col bg-[#F3F9F5] text-[#172A36]">
+              <Navbar />
+              <main className="flex-1">
+                <AnimatedRoutes />
+              </main>
+              <Footer />
+              <FloatingAIChatbot />
+            </div>
+          </BrowserRouter>
+        </RealtimeProvider>
+      </AuthProvider>
+    </LanguageProvider>
   );
 }

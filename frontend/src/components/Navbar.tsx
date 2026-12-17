@@ -5,6 +5,7 @@ import { Menu, X, LogOut, LayoutDashboard, Mail, Phone, MapPin, ArrowUpRight } f
 import { useAuth } from '../context/AuthContext';
 import { useRealtime } from '../context/RealtimeContext';
 import LiveNotificationBell from './LiveNotificationBell';
+import LanguageSwitcher from './LanguageSwitcher';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -129,7 +130,8 @@ export default function Navbar() {
           </nav>
 
           {/* Right Actions */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher variant="navbar" />
             {user ? (
               <div className="hidden items-center gap-2 lg:flex">
                 <span
@@ -244,6 +246,12 @@ export default function Navbar() {
               </div>
 
               <div className="flex flex-col justify-end space-y-6 lg:col-span-4">
+                <div>
+                  <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-[#DFFF00]">
+                    Language
+                  </p>
+                  <LanguageSwitcher variant="menu" />
+                </div>
                 <div className="flex flex-wrap gap-3">
                   {user ? (
                     <>

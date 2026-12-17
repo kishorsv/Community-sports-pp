@@ -6,13 +6,19 @@
   }
 
   body {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: 'Inter', 'Noto Sans Kannada', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Malayalam', system-ui, -apple-system, sans-serif;
     background-color: #F3F9F5;
     color: #172A36;
   }
 
   h1, h2, h3, h4, .font-display {
-    font-family: 'Space Grotesk', system-ui, sans-serif;
+    font-family: 'Space Grotesk', 'Noto Sans Kannada', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Malayalam', system-ui, sans-serif;
+  }
+
+  /* Prevent duplicate native password reveal icon in Microsoft Edge */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
   }
 }
 

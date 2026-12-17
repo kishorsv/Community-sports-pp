@@ -147,7 +147,7 @@ MULTILINGUAL_MAP = {
 
 
 def _detect_language(text: str, explicit: str = "auto") -> str:
-    if explicit in ("en", "kn", "hi"):
+    if explicit in ("en", "kn", "hi", "ta", "te", "ml"):
         return explicit
     for ch in text:
         code = ord(ch)
@@ -155,6 +155,12 @@ def _detect_language(text: str, explicit: str = "auto") -> str:
             return "kn"
         if 0x0900 <= code <= 0x097F:
             return "hi"
+        if 0x0B80 <= code <= 0x0BFF:
+            return "ta"
+        if 0x0C00 <= code <= 0x0C7F:
+            return "te"
+        if 0x0D00 <= code <= 0x0D7F:
+            return "ml"
     return "en"
 
 
@@ -494,8 +500,11 @@ def ai_sports_chat(
             lang_instruction = {
                 "kn": "Reply in natural Kannada (ಕನ್ನಡ).",
                 "hi": "Reply in natural Hindi (हिन्दी).",
+                "ta": "Reply in natural Tamil (தமிழ்).",
+                "te": "Reply in natural Telugu (తెలుగు).",
+                "ml": "Reply in natural Malayalam (മലയാളം).",
                 "en": "Reply in clear English.",
-            }[lang]
+            }.get(lang, "Reply in clear English.")
             history_text = "\n".join(f"{t.role.upper()}: {t.content}" for t in payload.history[-6:])
             prompt = (
                 "You are PLAYORA AI 2.0 — Sports Discovery, Booking, Community & Owner Assistant.\n"
@@ -584,8 +593,11 @@ def ai_sports_chat(
         prefix = {
             "kn": "ನಿಮ್ಮ ಹುಡುಕಾಟಕ್ಕೆ ಹೊಂದುವ ಪರಿಶೀಲಿತ ಕ್ರೀಡಾಂಗಣಗಳು:\n",
             "hi": "आपकी खोज से मेल खाने वाले सत्यापित स्पोर्ट्स ग्राउंड:\n",
+            "ta": "உங்கள் தேடலுக்குப் பொருந்தும் சரிபார்க்கப்பட்ட மைதானங்கள்:\n",
+            "te": "మీ శోధనకు సరిపోయే ధృవీకరించిన మైదానాలు:\n",
+            "ml": "നിങ്ങളുടെ തിരയലിന് അനുയോജ്യമായ പരിശോധിച്ച ഗ്രൗണ്ടുകൾ:\n",
             "en": "Here are verified grounds matching your request:\n",
-        }[lang]
+        }.get(lang, "Here are verified grounds matching your request:\n")
         reply = prefix + "\n".join(lines)
     elif any(w in norm_msg for w in ("support", "issue", "problem", "complaint", "feedback")):
         reply = (
@@ -608,8 +620,11 @@ def ai_sports_chat(
         reply = {
             "kn": f"PLAYORA ನಲ್ಲಿ {len(facilities)} ಪರಿಶೀಲಿತ ಕ್ರೀಡಾಂಗಣಗಳಿವೆ ({sp_str}). ನಗರ, ಕ್ರೀಡೆ ಅಥವಾ ಬಜೆಟ್ ಕೇಳಿ!",
             "hi": f"PLAYORA पर {len(facilities)} सत्यापित ग्राउंड उपलब्ध हैं ({sp_str})। शहर, खेल या बजट पूछें!",
+            "ta": f"PLAYORA இல் {len(facilities)} சரிபார்க்கப்பட்ட மைதானங்கள் உள்ளன ({sp_str}). நகரம், விளையாட்டு அல்லது பட்ஜெட் கேளுங்கள்!",
+            "te": f"PLAYORA లో {len(facilities)} ధృవీకరించిన మైదానాలు ఉన్నాయి ({sp_str}). నగరం, క్రీడ లేదా బడ్జెట్ అడగండి!",
+            "ml": f"PLAYORA-യിൽ {len(facilities)} പരിശോധിച്ച ഗ്രൗണ്ടുകൾ ഉണ്ട് ({sp_str}). നഗരം, കായികം അല്ലെങ്കിൽ ബജറ്റ് ചോദിക്കൂ!",
             "en": f"PLAYORA has {len(facilities)} verified facilities across {sp_str}. Ask me to find grounds, check tomorrow's slots, compare venues, or check your bookings!",
-        }[lang]
+        }.get(lang, f"PLAYORA has {len(facilities)} verified facilities across {sp_str}. Ask me to find grounds, check tomorrow's slots, compare venues, or check your bookings!")
 
     return _persist_and_return_chat(
         db=db,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Calendar,
   Heart,
@@ -16,9 +16,12 @@ import {
   Split,
   LayoutGrid,
   Flag,
+  LogOut,
+  Database,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { apiFetch } from '../../lib/api';
+import { formatFirestoreDate } from '../../lib/firestoreUser';
 import { Booking, Facility, MatchRequest, NotificationItem, Team } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useRealtime } from '../../context/RealtimeContext';
@@ -40,7 +43,8 @@ type PlayerSection =
   | 'favourites';
 
 export default function PlayerDashboard() {
-  const { user, refreshUser } = useAuth();
+  const { user, firestoreProfile, firebaseEnabled, saveUserProfile, logout } = useAuth();
+  const navigate = useNavigate();
   const { addListener } = useRealtime();
   const [section, setSection] = useState<PlayerSection>('overview');
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -59,12 +63,21 @@ export default function PlayerDashboard() {
   const [qrBooking, setQrBooking] = useState<Booking | null>(null);
   const [msg, setMsg] = useState('');
 
-  // Profile form
+  // Profile form synced dynamically with Firestore / backend user data
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [city, setCity] = useState(user?.player_profile?.city || '');
   const [skillLevel, setSkillLevel] = useState(user?.player_profile?.skill_level || 'Intermediate');
   const [bio, setBio] = useState(user?.player_profile?.bio || '');
+
+  useEffect(() => {
+    if (!user) return;
+    setFullName(user.full_name || '');
+    setPhone(user.phone || '');
+    setCity(user.player_profile?.city || '');
+    setSkillLevel(user.player_profile?.skill_level || 'Intermediate');
+    setBio(user.player_profile?.bio || '');
+  }, [user]);
 
   // Team event quick form
   const [teamEventForm, setTeamEventForm] = useState({
@@ -186,15 +199,20 @@ export default function PlayerDashboard() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiFetch('/auth/profile', {
-        method: 'PUT',
-        body: JSON.stringify({ full_name: fullName, phone, city, skill_level: skillLevel, bio }),
-      });
-      await refreshUser();
-      setMsg('Sports profile updated!');
+      await saveUserProfile({ full_name: fullName, phone, city, skill_level: skillLevel, bio });
+      setMsg(
+        firebaseEnabled && firestoreProfile
+          ? 'Profile saved to Cloud Firestore!'
+          : 'Sports profile updated!'
+      );
     } catch (e: any) {
       setMsg(e.message);
     }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
   };
 
   const handleCreateTeamEvent = async (e: React.FormEvent) => {
@@ -249,12 +267,44 @@ export default function PlayerDashboard() {
   return (
     <div className="min-h-screen bg-[#F3F9F5]">
       <section className="bg-gradient-to-b from-[#071A12] via-[#0F3523] to-[#164A31] pb-12 pt-28 text-white">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <span className="text-xs font-bold uppercase tracking-widest text-[#DFFF00]">PLAYER ECOSYSTEM</span>
-          <h1 className="mt-1 font-display text-3xl font-bold uppercase sm:text-4xl">Welcome, {user?.full_name}</h1>
-          <p className="text-sm text-white/90">
-            {user?.player_profile?.city || 'India'} · {user?.player_profile?.skill_level || 'Player'} · {achievements.length} Badges Earned
-          </p>
+        <div className="mx-auto flex max-w-7xl flex-col justify-between gap-4 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
+          <div className="flex items-center gap-4">
+            {user?.avatar_url ? (
+              <img
+                src={user.avatar_url}
+                alt={user.full_name}
+                className="h-16 w-16 shrink-0 rounded-full border-2 border-[#DFFF00] object-cover shadow-lg"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-[#DFFF00] bg-[#176B9B] font-display text-2xl font-bold text-white shadow-lg">
+                {(user?.full_name || 'P').slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-widest text-[#DFFF00]">PLAYER ECOSYSTEM</span>
+                {firestoreProfile && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold text-[#DFFF00] backdrop-blur-sm">
+                    <Database className="h-3 w-3" /> Cloud Firestore Connected
+                  </span>
+                )}
+              </div>
+              <h1 className="mt-1 font-display text-3xl font-bold uppercase sm:text-4xl">Welcome, {user?.full_name}</h1>
+              <p className="text-sm text-white/90">
+                {user?.email} · {user?.player_profile?.city || 'India'} · {user?.player_profile?.skill_level || 'Player'} · {achievements.length} Badges Earned
+                {firestoreProfile?.createdAt && ` · Joined ${formatFirestoreDate(firestoreProfile.createdAt)}`}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-2 self-start rounded-full border border-white/35 bg-white/10 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md transition hover:bg-rose-600 hover:border-rose-500 sm:self-center"
+          >
+            <LogOut className="h-3.5 w-3.5" /> Logout
+          </button>
         </div>
       </section>
 

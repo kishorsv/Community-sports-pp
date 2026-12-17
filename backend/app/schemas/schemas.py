@@ -18,6 +18,23 @@ class UserLogin(BaseModel):
     password: str
 
 
+class GoogleAuthRequest(BaseModel):
+    id_token: str = Field(..., min_length=20)
+    role: str = Field(default="player", pattern="^(player|owner)$")
+    consent_granted: bool = False
+    phone: Optional[str] = Field(None, max_length=32)
+    business_name: Optional[str] = Field(None, max_length=160)
+
+
+class FirebaseAuthRequest(BaseModel):
+    id_token: str = Field(..., min_length=20)
+    role: str = Field(default="player", pattern="^(player|owner)$")
+    consent_granted: bool = False
+    full_name: Optional[str] = Field(None, max_length=120)
+    phone: Optional[str] = Field(None, max_length=32)
+    business_name: Optional[str] = Field(None, max_length=160)
+
+
 class RefreshTokenRequest(BaseModel):
     refresh_token: str
 
@@ -253,7 +270,7 @@ class ChatTurn(BaseModel):
 class AIChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=1000)
     history: List[ChatTurn] = Field(default_factory=list)
-    language: Optional[str] = Field(default="auto", pattern="^(auto|en|kn|hi)$")
+    language: Optional[str] = Field(default="auto", pattern="^(auto|en|kn|hi|ta|te|ml)$")
     session_id: Optional[str] = Field(default=None, max_length=64)
 
 

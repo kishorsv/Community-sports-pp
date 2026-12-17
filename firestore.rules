@@ -1,0 +1,62 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidRole(role) {
+      return role in ['player', 'owner'];
+    }
+
+    function isValidName(name) {
+      return name is string && name.size() >= 2 && name.size() <= 120;
+    }
+
+    function isValidOptionalString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    // Private user profiles — strictly accessible only by the authenticated owner.
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && isValidRole(request.resource.data.role)
+        && isValidName(request.resource.data.fullName)
+        && request.resource.data.consentGranted == true
+        && isValidOptionalString(request.resource.data.phone, 32)
+        && isValidOptionalString(request.resource.data.city, 100)
+        && isValidOptionalString(request.resource.data.bio, 600)
+        && isValidOptionalString(request.resource.data.businessName, 160)
+        && isValidOptionalString(request.resource.data.photoURL, 1024);
+
+      allow update: if isOwner(uid)
+        // Immutable identity & privilege fields (prevents role escalation to admin)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidName(request.resource.data.fullName)
+        && isValidOptionalString(request.resource.data.phone, 32)
+        && isValidOptionalString(request.resource.data.city, 100)
+        && isValidOptionalString(request.resource.data.bio, 600)
+        && isValidOptionalString(request.resource.data.businessName, 160)
+        && isValidOptionalString(request.resource.data.photoURL, 1024);
+
+      allow delete: if false;
+    }
+
+    // Default deny for all other paths in production
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
